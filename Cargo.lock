@@ -729,6 +729,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40404c3f5f511ec4da6fe866ddf6a717c309fdbb69fbbad7b0f3edab8f2e835f"
 
 [[package]]
+name = "example-careful"
+version = "0.1.0"
+source = "git+https://github.com/org-just-for-tests/mintmare-contracts?rev=7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb#7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "example-careless"
+version = "0.1.0"
+source = "git+https://github.com/org-just-for-tests/mintmare-contracts?rev=7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb#7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "ff"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1175,6 +1191,9 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 name = "mintmare-testkit"
 version = "0.1.0"
 dependencies = [
+ "example-careful",
+ "example-careless",
+ "oddcoin",
  "soroban-sdk",
 ]
 
@@ -1247,6 +1266,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "oddcoin"
+version = "0.1.0"
+source = "git+https://github.com/org-just-for-tests/mintmare-contracts?rev=7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb#7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb"
+dependencies = [
+ "soroban-sdk",
+ "soroban-token-sdk",
 ]
 
 [[package]]
@@ -1841,6 +1869,15 @@ dependencies = [
  "stellar-xdr",
  "syn 2.0.119",
  "thiserror",
+]
+
+[[package]]
+name = "soroban-token-sdk"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2986fc733093967b358c42f2dec244c30eda4ff6eae81e586f3d5aa4f56161f"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]

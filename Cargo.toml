@@ -8,3 +8,8 @@ publish = false
 
 [dependencies]
 soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
+oddcoin = { git = "https://github.com/org-just-for-tests/mintmare-contracts", rev = "7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb" }
+
+[dev-dependencies]
+example-careless = { git = "https://github.com/org-just-for-tests/mintmare-contracts", rev = "7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb" }
+example-careful = { git = "https://github.com/org-just-for-tests/mintmare-contracts", rev = "7ae30d6cd83d3f01e0e9b4a1acd97df22e9502eb" }
