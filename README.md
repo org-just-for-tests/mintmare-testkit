@@ -1,5 +1,9 @@
 # SoroRail — contracts
 
+> Copied from [Sororail/sororail-contracts](https://github.com/Sororail/sororail-contracts)
+> at commit `41458c6`, with its history. Original work by the Sororail contributors,
+> licensed under [Apache-2.0](LICENSE).
+
 **Composable Soroban payment contracts.** Rust, `no_std`, audited-in-intent.
 
 This is the core repository of [SoroRail](https://github.com/sororail): a small
