@@ -1,11 +1,11 @@
 # mintmare-testkit
 
-Four of the [Mintmare](https://github.com/org-just-for-tests/mintmare) tokens for Rust unit tests, inside the
-simulated ledger, with no network: `good` (the control), `frozen`, `fee` and `noop`.
+The [Mintmare](https://github.com/org-just-for-tests/mintmare) tokens for Rust unit tests, inside the simulated
+ledger, with no network.
 
 ```toml
 [dev-dependencies]
-mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", tag = "0.1.0" }
+mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", tag = "0.2.0" }
 soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
 # The escrow used in the example below.
 example-careful = { git = "https://github.com/org-just-for-tests/mintmare-contracts", tag = "0.1.0" }
@@ -21,13 +21,12 @@ being paid:
 ```rust
 use example_careful::{CarefulEscrow, CarefulEscrowClient};
 use mintmare_testkit::Token;
-use soroban_sdk::{testutils::Address as _, vec, Address, Env};
+use soroban_sdk::{vec, Env};
 
 let e = Env::default();
 e.mock_all_auths();
-let (payer, good, bad) = (Address::generate(&e), Address::generate(&e), Address::generate(&e));
-
 let token = Token::frozen(&e);
+let (payer, good, bad) = (token.account(), token.account(), token.bad_account());
 token.mint(&payer, 1000);
 
 let escrow = CarefulEscrowClient::new(&e, &e.register(CarefulEscrow, ()));
@@ -42,36 +41,61 @@ escrow.claim(&bad);
 assert_eq!(token.balance(&bad), 500);
 ```
 
-Each token has the same functions, so a test can run with all four:
+Write `Token::notrust` in place of `Token::frozen` and the same test covers a payee who never opted in.
+
+Each token has the same functions, so one test can run with all of them:
 
 ```rust
 # use mintmare_testkit::Token;
 # use soroban_sdk::Env;
-for make in [Token::good, Token::frozen, Token::fee, Token::noop] {
+for make in [
+    Token::good,
+    Token::notrust,
+    Token::frozen,
+    Token::clawback,
+    Token::gated,
+    Token::fee,
+    Token::noop,
+    Token::trap,
+] {
     let e = Env::default();
     let token = make(&e);
-    // ... your test
-#   let _ = token;
+    let bad = token.bad_account();
+    // deposit into your contract here
+    token.start_trouble(&bad);
+    token.claw_back(&token.account()); // pass your contract's address
+    // pay out here
+    token.end_trouble(&bad);
 }
+let e = Env::default();
+let cents_free = Token::decimals(&e, 0); // and 18
+# let _ = cents_free;
 ```
 
-| Token | What it does | `start_trouble(bad)` |
+| Token | What it does | The trouble |
 |---|---|---|
-| `good` | Nothing strange | Nothing |
-| `frozen` | A real asset whose issuer can freeze | Freezes `bad` |
-| `fee` | 1% disappears in every transfer | Nothing: bad from the start |
-| `noop` | Says OK, moves nothing | Nothing: bad from the start |
+| `good` | Nothing strange | None |
+| `notrust` | A payee has not opted in | `bad_account` has no trustline until `end_trouble` |
+| `frozen` | The issuer can freeze | `start_trouble(bad)` freezes `bad` |
+| `clawback` | The issuer can take tokens back | `claw_back(contract)` takes 40% |
+| `gated` | The issuer must approve holders | Your contract is not approved, so a deposit fails |
+| `fee` | 1% disappears in every transfer | Bad from the start |
+| `noop` | Says OK, moves nothing | Bad from the start |
+| `decimals(places)` | A normal token with 0 or 18 decimals | Only the number of decimals |
+| `trap` | Works, then crashes | Every transfer fails between `start_trouble` and `end_trouble` |
 
-`frozen` is an ordinary Stellar feature. `fee` and `noop` are rare, and need someone to accept a custom token.
+`notrust`, `frozen`, `clawback` and `gated` are ordinary Stellar features. `fee`, `noop` and `trap` are rare, and
+need someone to accept a custom token.
 
 ## Good to know
 
+- **Make people with `token.account()`**, and the one in trouble with `token.bad_account()`. `Address::generate`
+  gives a contract address, which needs no trustline, so it cannot show `notrust`, and `gated` will not mint to it.
 - **The testkit never mocks authorisation.** Whether your test does is up to you.
-- Use `Address::generate` for people. A real account would need a trustline, which the testkit does not make.
 - It needs `soroban-sdk` 30.1.0 exactly: a project on an older SDK cannot pass its own `Env` to it. Such projects
   can use the Mintmare runner, which takes a WASM file.
 
-**Version 0.1.0.** The other tokens of the set come in 0.2.
+**Version 0.2.0.**
 
 ## Checks
 
