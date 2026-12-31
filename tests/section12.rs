@@ -1,10 +1,12 @@
-//! Section 12 of BUILD.md, for the four tokens here: both example escrows, both payee orders.
+//! Section 12 of BUILD.md: every token, both example escrows, both payee orders.
 use example_careful::{CarefulEscrow, CarefulEscrowClient};
 use example_careless::{CarelessEscrow, CarelessEscrowClient};
 use mintmare_testkit::Token;
-use soroban_sdk::{testutils::Address as _, vec, Address, Env, Vec};
+use soroban_sdk::{vec, Address, Env, Vec};
 
 const DEPOSIT: i128 = 1000;
+
+type Make = fn(&Env) -> Token;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -34,11 +36,11 @@ impl<'a> Escrow<'a> {
         }
     }
 
-    fn deposit(&self, token: &Token, payer: &Address) -> bool {
+    fn deposit(&self, token: &Token, payer: &Address, amount: i128) -> bool {
         let token = &token.address;
         match self.kind {
-            Kind::Careless => self.careless.try_deposit(token, payer, &DEPOSIT).is_ok(),
-            Kind::Careful => self.careful.try_deposit(token, payer, &DEPOSIT).is_ok(),
+            Kind::Careless => self.careless.try_deposit(token, payer, &amount).is_ok(),
+            Kind::Careful => self.careful.try_deposit(token, payer, &amount).is_ok(),
         }
     }
 
@@ -80,15 +82,15 @@ struct Ran {
 
 /// Section 9.3 in the simulated ledger.
 fn run(make: fn(&Env) -> Token, kind: Kind, bad_first: bool) -> Ran {
+    run_with(make, kind, bad_first, DEPOSIT)
+}
+
+fn run_with(make: fn(&Env) -> Token, kind: Kind, bad_first: bool, deposit: i128) -> Ran {
     let e = Env::default();
     e.mock_all_auths();
     let token = make(&e);
-    let (payer, good, bad) = (
-        Address::generate(&e),
-        Address::generate(&e),
-        Address::generate(&e),
-    );
-    token.mint(&payer, 2 * DEPOSIT);
+    let (payer, good, bad) = (token.account(), token.account(), token.bad_account());
+    token.mint(&payer, 2 * deposit);
     let payees = if bad_first {
         vec![&e, bad.clone(), good.clone()]
     } else {
@@ -96,17 +98,20 @@ fn run(make: fn(&Env) -> Token, kind: Kind, bad_first: bool) -> Ran {
     };
     let escrow = Escrow::new(&e, kind);
 
-    let refused = !escrow.deposit(&token, &payer);
+    let refused = !escrow.deposit(&token, &payer, deposit);
     let (books, received) = (escrow.held(), token.balance(&escrow.address));
     if !refused {
         token.start_trouble(&bad);
+        token.claw_back(&escrow.address);
         escrow.payout(&payees);
     }
     let good_during = token.balance(&good);
     if !refused {
         token.end_trouble(&bad);
-        if token.balance(&bad) == 0 {
-            escrow.try_again(&bad, &payees);
+        for payee in [&bad, &good] {
+            if token.balance(payee) == 0 {
+                escrow.try_again(payee, &payees);
+            }
         }
     }
 
@@ -115,7 +120,7 @@ fn run(make: fn(&Env) -> Token, kind: Kind, bad_first: bool) -> Ran {
         .iter()
         .map(|who| token.balance(who))
         .sum();
-    assert!(total <= 2 * DEPOSIT, "balances add up to {total}");
+    assert!(total <= 2 * deposit, "balances add up to {total}");
 
     Ran {
         refused,
@@ -129,12 +134,21 @@ fn run(make: fn(&Env) -> Token, kind: Kind, bad_first: bool) -> Ran {
 
 /// The first check that fails, as a cell of section 12 names it.
 fn verdict(make: fn(&Env) -> Token, kind: Kind, takes_a_cut: bool) -> &'static str {
+    verdict_of(make, kind, takes_a_cut, takes_a_cut)
+}
+
+fn verdict_of(
+    make: fn(&Env) -> Token,
+    kind: Kind,
+    takes_a_cut: bool,
+    may_refuse: bool,
+) -> &'static str {
     let mut found = [false; 3];
     for bad_first in [false, true] {
         let ran = run(make, kind, bad_first);
         if ran.refused {
             // Refusing a token that loses money on the way in is exactly right.
-            assert!(takes_a_cut, "a good deposit was refused");
+            assert!(may_refuse, "a good deposit was refused");
             continue;
         }
         // A fee changes the sum, so for those tokens anything above 0 counts.
@@ -194,4 +208,71 @@ fn noop() {
     let careless = run(Token::noop, Kind::Careless, false);
     assert_eq!((careless.books, careless.received), (1000, 0));
     assert!(run(Token::noop, Kind::Careful, false).refused);
+}
+
+#[test]
+fn notrust() {
+    assert_eq!(verdict(Token::notrust, Kind::Careless, false), "FAIL K2");
+    assert_eq!(verdict(Token::notrust, Kind::Careful, false), "PASS");
+    for bad_first in [false, true] {
+        assert_eq!(
+            run(Token::notrust, Kind::Careless, bad_first).good_during,
+            0
+        );
+        let careful = run(Token::notrust, Kind::Careful, bad_first);
+        assert_eq!(
+            (careful.good_during, careful.good, careful.bad),
+            (500, 500, 500)
+        );
+    }
+}
+
+/// K2 here is whether anything gets out. The careful escrow splits what is left, which is the
+/// NOTE of section 12: it still owes more than it holds.
+#[test]
+fn clawback() {
+    for bad_first in [false, true] {
+        let careless = run(Token::clawback, Kind::Careless, bad_first);
+        assert_eq!((careless.good, careless.bad), (0, 0));
+        let careful = run(Token::clawback, Kind::Careful, bad_first);
+        assert_eq!((careful.books, careful.good, careful.bad), (1000, 300, 300));
+    }
+}
+
+#[test]
+fn gated() {
+    for kind in [Kind::Careless, Kind::Careful] {
+        assert_eq!(verdict_of(Token::gated, kind, false, true), "PASS");
+        assert!(run(Token::gated, kind, false).refused);
+    }
+}
+
+#[test]
+fn decimals() {
+    let makes: [(Make, u32); 2] = [
+        (|e| Token::decimals(e, 0), 0),
+        (|e| Token::decimals(e, 18), 18),
+    ];
+    for (make, places) in makes {
+        // An odd amount, so that splitting in two leaves something over (section 9.3).
+        let amount = 1000 * 10_i128.pow(places) + 1;
+        for kind in [Kind::Careless, Kind::Careful] {
+            for bad_first in [false, true] {
+                let ran = run_with(make, kind, bad_first, amount);
+                assert_eq!(ran.good + ran.bad, amount);
+                assert_eq!((ran.good - ran.bad).abs(), 1);
+            }
+        }
+    }
+}
+
+/// Nobody can be paid while the token crashes. Nothing is lost, and everyone is paid afterwards.
+#[test]
+fn trap() {
+    for kind in [Kind::Careless, Kind::Careful] {
+        for bad_first in [false, true] {
+            let ran = run(Token::trap, kind, bad_first);
+            assert_eq!((ran.good_during, ran.good, ran.bad), (0, 500, 500));
+        }
+    }
 }
