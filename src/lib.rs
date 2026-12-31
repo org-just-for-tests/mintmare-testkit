@@ -13,6 +13,8 @@ mod fee;
 mod frozen;
 mod gated;
 mod good;
+mod grows;
+mod liar;
 mod noop;
 mod notrust;
 mod trap;
@@ -51,6 +53,10 @@ enum Trouble {
     NoTrust,
     /// Every transfer crashes until the trouble ends.
     Trap,
+    /// Every transfer says OK and moves nothing until the trouble ends.
+    Lie,
+    /// Balances grow when [`Token::grow`] is called.
+    Grow,
 }
 
 /// A built-in asset, as far as accounts that hold it are concerned.
@@ -112,20 +118,21 @@ impl Token {
     /// [`Token::bad_account`], so the test would pass without showing anything.
     pub fn start_trouble(&self, bad: &Address) {
         match self.trouble {
-            Trouble::None => {}
+            Trouble::None | Trouble::Grow => {}
             Trouble::Freeze => self.admin().authorize(&self.address, bad, &false),
             Trouble::NoTrust => self.assert_no_trustline(bad),
             Trouble::Trap => self.admin().behave(&self.address, &Behaviour::Trap),
+            Trouble::Lie => self.admin().behave(&self.address, &Behaviour::Noop),
         }
     }
 
     /// Ends the trouble, so that `bad` can be paid again.
     pub fn end_trouble(&self, bad: &Address) {
         match self.trouble {
-            Trouble::None => {}
+            Trouble::None | Trouble::Grow => {}
             Trouble::Freeze => self.admin().authorize(&self.address, bad, &true),
             Trouble::NoTrust => self.open_trustline(bad),
-            Trouble::Trap => self.admin().behave(&self.address, &Behaviour::Normal),
+            Trouble::Trap | Trouble::Lie => self.admin().behave(&self.address, &Behaviour::Normal),
         }
     }
 
@@ -136,6 +143,17 @@ impl Token {
             let amount = self.balance(from) * 40 / 100;
             if amount > 0 {
                 self.admin().clawback(&self.address, from, &amount);
+            }
+        }
+    }
+
+    /// For [`Token::grows`], what `of` holds grows by 10% with no transfer. `of` is usually your
+    /// contract after the deposit. It does nothing for the other tokens.
+    pub fn grow(&self, of: &Address) {
+        if matches!(self.trouble, Trouble::Grow) {
+            let amount = self.balance(of) / 10;
+            if amount > 0 {
+                self.mint(of, amount);
             }
         }
     }

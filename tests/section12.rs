@@ -100,9 +100,13 @@ fn run_with(make: fn(&Env) -> Token, kind: Kind, bad_first: bool, deposit: i128)
 
     let refused = !escrow.deposit(&token, &payer, deposit);
     let (books, received) = (escrow.held(), token.balance(&escrow.address));
+    let mut grown = 0;
     if !refused {
         token.start_trouble(&bad);
         token.claw_back(&escrow.address);
+        let before = token.balance(&escrow.address);
+        token.grow(&escrow.address);
+        grown = token.balance(&escrow.address) - before;
         escrow.payout(&payees);
     }
     let good_during = token.balance(&good);
@@ -115,12 +119,12 @@ fn run_with(make: fn(&Env) -> Token, kind: Kind, bad_first: bool, deposit: i128)
         }
     }
 
-    // K5: nothing was made out of nothing.
+    // K5: nothing was made out of nothing. What a balance grew by counts as made.
     let total: i128 = [&payer, &good, &bad, &escrow.address]
         .iter()
         .map(|who| token.balance(who))
         .sum();
-    assert!(total <= 2 * deposit, "balances add up to {total}");
+    assert!(total <= 2 * deposit + grown, "balances add up to {total}");
 
     Ran {
         refused,
@@ -274,5 +278,42 @@ fn trap() {
             let ran = run(Token::trap, kind, bad_first);
             assert_eq!((ran.good_during, ran.good, ran.bad), (0, 500, 500));
         }
+    }
+}
+
+#[test]
+fn liar() {
+    for bad_first in [false, true] {
+        let careless = run(Token::liar, Kind::Careless, bad_first);
+        assert_eq!((careless.good, careless.bad), (0, 0));
+        let careful = run(Token::liar, Kind::Careful, bad_first);
+        assert_eq!(
+            (careful.good_during, careful.good, careful.bad),
+            (0, 500, 500)
+        );
+    }
+}
+
+/// Neither escrow minds. What it grew by stays behind, the NOTE of section 12.
+#[test]
+fn grows() {
+    for kind in [Kind::Careless, Kind::Careful] {
+        for bad_first in [false, true] {
+            let ran = run(Token::grows, kind, bad_first);
+            assert_eq!((ran.good_during, ran.good, ran.bad), (500, 500, 500));
+        }
+    }
+}
+
+/// HUGE needs no token of its own: 18 decimals and a deposit of 10^35.
+#[test]
+fn huge() {
+    let amount = 10_i128.pow(35);
+    for bad_first in [false, true] {
+        let make: Make = |e| Token::decimals(e, 18);
+        let careless = run_with(make, Kind::Careless, bad_first, amount);
+        assert_eq!((careless.good, careless.bad), (0, 0));
+        let careful = run_with(make, Kind::Careful, bad_first, amount);
+        assert_eq!((careful.good, careful.bad), (amount / 2, amount / 2));
     }
 }

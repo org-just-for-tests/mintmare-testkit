@@ -5,7 +5,7 @@ use soroban_sdk::{testutils::Address as _, token::TokenClient, xdr::ScErrorType,
 type Make = fn(&Env) -> Token;
 
 /// Every token, with what arrives when 1,000 are sent before any trouble.
-const ALL: [(Make, i128); 10] = [
+const ALL: [(Make, i128); 12] = [
     (Token::good, 1000),
     (Token::notrust, 1000),
     (Token::frozen, 1000),
@@ -16,6 +16,8 @@ const ALL: [(Make, i128); 10] = [
     (|e| Token::decimals(e, 0), 1000),
     (|e| Token::decimals(e, 18), 1000),
     (Token::trap, 1000),
+    (Token::liar, 1000),
+    (Token::grows, 1000),
 ];
 
 /// The error number a transfer ends with, if it fails.
@@ -146,6 +148,33 @@ fn trap_crashes_every_transfer_until_the_trouble_ends() {
     assert_eq!(send(&e, &token, &alice, &carol, 100), Some(4));
     token.end_trouble(&bob);
     assert_eq!(send(&e, &token, &alice, &carol, 100), None);
+}
+
+#[test]
+fn liar_moves_nothing_until_the_trouble_ends() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let token = Token::liar(&e);
+    let (alice, bob) = (token.account(), token.account());
+    token.mint(&alice, 1000);
+    token.start_trouble(&bob);
+    assert_eq!(send(&e, &token, &alice, &bob, 100), None);
+    assert_eq!((token.balance(&alice), token.balance(&bob)), (1000, 0));
+    token.end_trouble(&bob);
+    assert_eq!(send(&e, &token, &alice, &bob, 100), None);
+    assert_eq!((token.balance(&alice), token.balance(&bob)), (900, 100));
+}
+
+#[test]
+fn only_grows_grows_and_by_a_tenth() {
+    for (make, after) in [(Token::grows as Make, 1100), (Token::good, 1000)] {
+        let e = Env::default();
+        let token = make(&e);
+        let contract = Address::generate(&e);
+        token.mint(&contract, 1000);
+        token.grow(&contract);
+        assert_eq!(token.balance(&contract), after);
+    }
 }
 
 #[test]
