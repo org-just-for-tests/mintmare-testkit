@@ -5,10 +5,10 @@ ledger, with no network.
 
 ```toml
 [dev-dependencies]
-mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", tag = "0.2.0" }
+mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", tag = "0.4.0" }
 soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
 # The escrow used in the example below.
-example-careful = { git = "https://github.com/org-just-for-tests/mintmare-contracts", tag = "0.1.0" }
+example-careful = { git = "https://github.com/org-just-for-tests/mintmare-contracts", tag = "0.4.0" }
 ```
 
 The first build compiles the Soroban SDK, which takes a few minutes.
@@ -57,6 +57,8 @@ for make in [
     Token::fee,
     Token::noop,
     Token::trap,
+    Token::liar,
+    Token::grows,
 ] {
     let e = Env::default();
     let token = make(&e);
@@ -64,6 +66,7 @@ for make in [
     // deposit into your contract here
     token.start_trouble(&bad);
     token.claw_back(&token.account()); // pass your contract's address
+    token.grow(&token.account()); // and here
     // pay out here
     token.end_trouble(&bad);
 }
@@ -83,9 +86,14 @@ let cents_free = Token::decimals(&e, 0); // and 18
 | `noop` | Says OK, moves nothing | Bad from the start |
 | `decimals(places)` | A normal token with 0 or 18 decimals | Only the number of decimals |
 | `trap` | Works, then crashes | Every transfer fails between `start_trouble` and `end_trouble` |
+| `liar` | Works, then lies | Transfers move nothing between `start_trouble` and `end_trouble` |
+| `grows` | Balances grow on their own | `grow(contract)` adds 10% |
 
-`notrust`, `frozen`, `clawback` and `gated` are ordinary Stellar features. `fee`, `noop` and `trap` are rare, and
+`notrust`, `frozen`, `clawback` and `gated` are ordinary Stellar features. `fee`, `noop`, `trap`, `liar` and `grows` are rare, and
 need someone to accept a custom token.
+
+For a very large deposit, use `Token::decimals(&e, 18)` and mint `10_i128.pow(35)`: that no longer fits in an `i128`
+once multiplied by basis points.
 
 ## Good to know
 
@@ -95,7 +103,7 @@ need someone to accept a custom token.
 - It needs `soroban-sdk` 30.1.0 exactly: a project on an older SDK cannot pass its own `Env` to it. Such projects
   can use the Mintmare runner, which takes a WASM file.
 
-**Version 0.2.0.**
+**Version 0.4.0.**
 
 ## Checks
 
