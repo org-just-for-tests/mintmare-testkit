@@ -5,10 +5,13 @@ simulated ledger, with no network: `good` (the control), `frozen`, `fee` and `no
 
 ```toml
 [dev-dependencies]
-mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", rev = "<commit>" }
+mintmare-testkit = { git = "https://github.com/org-just-for-tests/mintmare-testkit", tag = "0.1.0" }
+soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
+# The escrow used in the example below.
+example-careful = { git = "https://github.com/org-just-for-tests/mintmare-contracts", tag = "0.1.0" }
 ```
 
-Replace `<commit>` with a commit of this repository.
+The first build compiles the Soroban SDK, which takes a few minutes.
 
 ## Using it
 
@@ -68,7 +71,7 @@ for make in [Token::good, Token::frozen, Token::fee, Token::noop] {
 - It needs `soroban-sdk` 30.1.0 exactly: a project on an older SDK cannot pass its own `Env` to it. Such projects
   can use the Mintmare runner, which takes a WASM file.
 
-**Status: Milestone 5b.** The other tokens of the set come in 0.2.
+**Version 0.1.0.** The other tokens of the set come in 0.2.
 
 ## Checks
 
